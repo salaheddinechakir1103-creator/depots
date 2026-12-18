@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import express, { type Response } from 'express';
 import multer from 'multer';
@@ -51,10 +52,28 @@ import {
 
 const router = express.Router();
 
-const DOC_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'documents');
-const IMG_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'images');
-fs.mkdirSync(DOC_UPLOAD_DIR, { recursive: true });
-fs.mkdirSync(IMG_UPLOAD_DIR, { recursive: true });
+function resolveWritableUploadBase(): string {
+  if (process.env['VERCEL']) {
+    return path.resolve(os.tmpdir(), 'stockpro_uploads');
+  }
+  const localDir = path.resolve(process.cwd(), 'uploads');
+  try {
+    fs.mkdirSync(localDir, { recursive: true });
+    return localDir;
+  } catch {
+    return path.resolve(os.tmpdir(), 'stockpro_uploads');
+  }
+}
+
+const BASE_UPLOAD_DIR = resolveWritableUploadBase();
+const DOC_UPLOAD_DIR = path.resolve(BASE_UPLOAD_DIR, 'documents');
+const IMG_UPLOAD_DIR = path.resolve(BASE_UPLOAD_DIR, 'images');
+try {
+  fs.mkdirSync(DOC_UPLOAD_DIR, { recursive: true });
+  fs.mkdirSync(IMG_UPLOAD_DIR, { recursive: true });
+} catch (err) {
+  console.warn('Upload directory creation warning:', err);
+}
 
 function safeConfinedPath(baseDir: string, fileName: string): string | null {
   const cleanName = path.basename(fileName);
@@ -111,13 +130,27 @@ const imgUpload = multer({
 
 function handleRouteError(res: Response, err: unknown, fallback = 'Erreur serveur') {
   console.error(fallback, err);
-  const msg = err instanceof Error ? err.message : fallback;
-  const status = msg.includes('introuvable')
+  const rawMsg = err instanceof Error ? err.message : '';
+  const isDomainError =
+    rawMsg.includes('introuvable') ||
+    rawMsg.includes('insuffisant') ||
+    rawMsg.includes('existe déjà') ||
+    rawMsg.includes('invalide') ||
+    rawMsg.includes('requis') ||
+    rawMsg.includes('non configuré') ||
+    rawMsg.includes('désactivé') ||
+    rawMsg.includes('Format non supporté');
+
+  const safeMsg = isDomainError ? rawMsg : fallback;
+  const status = rawMsg.includes('introuvable')
     ? 404
-    : msg.includes('insuffisant') || msg.includes('existe déjà') || msg.includes('invalide')
+    : rawMsg.includes('insuffisant') ||
+        rawMsg.includes('existe déjà') ||
+        rawMsg.includes('invalide') ||
+        rawMsg.includes('requis')
       ? 400
       : 500;
-  res.status(status).json({ error: msg });
+  res.status(status).json({ error: safeMsg });
 }
 
 // ==========================================

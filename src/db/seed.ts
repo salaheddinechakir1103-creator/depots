@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { sql } from 'drizzle-orm';
 import { db } from './index.ts';
@@ -22,7 +23,9 @@ import {
 import { ensureRbacDefaults } from '../middleware/auth.ts';
 import { fmt2 } from '../services/stockEngine.ts';
 
-const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'documents');
+const UPLOAD_DIR = process.env['VERCEL']
+  ? path.resolve(os.tmpdir(), 'stockpro_uploads', 'documents')
+  : path.resolve(process.cwd(), 'uploads', 'documents');
 
 let seedPromise: Promise<void> | null = null;
 
