@@ -1,0 +1,6 @@
+{
+  "name": "STOCK PRO",
+  "description": "Système complet de gestion de stock, d'achats, de ventes en gros, d'entrepôts multiples, de comptabilité et de scanner de documents par IA.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
