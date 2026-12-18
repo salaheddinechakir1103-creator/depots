@@ -99,68 +99,79 @@ export const ALL_PERMISSIONS: Array<{ code: string; label: string; module: strin
   { code: 'users.manage', label: 'Administrer les utilisateurs', module: 'Administration', description: 'Créer des comptes, assigner rôles/permissions et voir les logs' },
 ];
 
+let rbacReadyPromise: Promise<void> | null = null;
+
 export async function ensureRbacDefaults(): Promise<void> {
-  const existingRoles = await db.select().from(roles);
-  if (existingRoles.length === 0) {
-    await db
-      .insert(roles)
-      .values([
-        { name: 'Administrateur', description: 'Accès complet à tous les modules, finances, sécurité et journal d’audit' },
-        { name: 'Gestionnaire', description: 'Gestion complète des stocks, achats, ventes, tiers, documents IA et rapports' },
-        { name: 'Employé', description: 'Opérations courantes : ventes, consultation stock, scan documents et encaissements simples' },
-      ])
-      .onConflictDoNothing();
-  }
+  if (rbacReadyPromise) return rbacReadyPromise;
 
-  for (const perm of ALL_PERMISSIONS) {
-    await db.insert(permissions).values(perm).onConflictDoNothing();
-  }
-
-  const allRoles = await db.select().from(roles);
-  const allPerms = await db.select().from(permissions);
-  const existingMappings = await db.select().from(rolePermissions);
-
-  if (existingMappings.length === 0 && allRoles.length > 0 && allPerms.length > 0) {
-    const adminRole = allRoles.find((r) => r.name === 'Administrateur');
-    const managerRole = allRoles.find((r) => r.name === 'Gestionnaire');
-    const employeeRole = allRoles.find((r) => r.name === 'Employé');
-
-    const mappings: Array<{ roleId: number; permissionId: number }> = [];
-
-    if (adminRole) {
-      for (const p of allPerms) {
-        mappings.push({ roleId: adminRole.id, permissionId: p.id });
-      }
+  rbacReadyPromise = (async () => {
+    const existingRoles = await db.select().from(roles);
+    if (existingRoles.length === 0) {
+      await db
+        .insert(roles)
+        .values([
+          { name: 'Administrateur', description: 'Accès complet à tous les modules, finances, sécurité et journal d’audit' },
+          { name: 'Gestionnaire', description: 'Gestion complète des stocks, achats, ventes, tiers, documents IA et rapports' },
+          { name: 'Employé', description: 'Opérations courantes : ventes, consultation stock, scan documents et encaissements simples' },
+        ])
+        .onConflictDoNothing();
     }
-    if (managerRole) {
-      const managerCodes = new Set(
-        ALL_PERMISSIONS.map((p) => p.code).filter((c) => c !== 'users.manage'),
-      );
-      for (const p of allPerms) {
-        if (managerCodes.has(p.code)) mappings.push({ roleId: managerRole.id, permissionId: p.id });
-      }
-    }
-    if (employeeRole) {
-      const employeeCodes = new Set([
-        'dashboard.view',
-        'products.view',
-        'stock.view',
-        'purchases.view',
-        'sales.view',
-        'sales.manage',
-        'customers.manage',
-        'documents.view',
-        'documents.scan',
+
+    await db.insert(permissions).values(ALL_PERMISSIONS).onConflictDoNothing();
+
+    const existingMappings = await db.select({ id: rolePermissions.id }).from(rolePermissions).limit(1);
+    if (existingMappings.length === 0) {
+      const [allRoles, allPerms] = await Promise.all([
+        db.select().from(roles),
+        db.select().from(permissions),
       ]);
-      for (const p of allPerms) {
-        if (employeeCodes.has(p.code)) mappings.push({ roleId: employeeRole.id, permissionId: p.id });
+
+      const adminRole = allRoles.find((r) => r.name === 'Administrateur');
+      const managerRole = allRoles.find((r) => r.name === 'Gestionnaire');
+      const employeeRole = allRoles.find((r) => r.name === 'Employé');
+
+      const mappings: Array<{ roleId: number; permissionId: number }> = [];
+
+      if (adminRole) {
+        for (const p of allPerms) {
+          mappings.push({ roleId: adminRole.id, permissionId: p.id });
+        }
+      }
+      if (managerRole) {
+        const managerCodes = new Set(
+          ALL_PERMISSIONS.map((p) => p.code).filter((c) => c !== 'users.manage'),
+        );
+        for (const p of allPerms) {
+          if (managerCodes.has(p.code)) mappings.push({ roleId: managerRole.id, permissionId: p.id });
+        }
+      }
+      if (employeeRole) {
+        const employeeCodes = new Set([
+          'dashboard.view',
+          'products.view',
+          'stock.view',
+          'purchases.view',
+          'sales.view',
+          'sales.manage',
+          'customers.manage',
+          'documents.view',
+          'documents.scan',
+        ]);
+        for (const p of allPerms) {
+          if (employeeCodes.has(p.code)) mappings.push({ roleId: employeeRole.id, permissionId: p.id });
+        }
+      }
+
+      if (mappings.length > 0) {
+        await db.insert(rolePermissions).values(mappings).onConflictDoNothing();
       }
     }
+  })().catch((err) => {
+    rbacReadyPromise = null;
+    throw err;
+  });
 
-    if (mappings.length > 0) {
-      await db.insert(rolePermissions).values(mappings).onConflictDoNothing();
-    }
-  }
+  return rbacReadyPromise;
 }
 
 async function resolveProfilePermissions(roleId: number | null, roleName: string, customPerms: string[]): Promise<string[]> {

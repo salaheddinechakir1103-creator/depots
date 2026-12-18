@@ -3497,4 +3497,9 @@ router.get('/admin/logs', requirePermission('users.manage'), async (req, res) =>
   }
 });
 
+router.use((_req, res) => {
+  res.status(404).json({ error: 'Point de terminaison API introuvable.' });
+});
+
 export default router;
+

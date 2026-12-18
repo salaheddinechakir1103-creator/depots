@@ -42,6 +42,24 @@ export async function getActiveBearerToken(): Promise<string | null> {
   return user.getIdToken();
 }
 
+export async function readJsonSafe<T = any>(res: Response): Promise<T> {
+  const text = await res.text();
+  if (!text) {
+    return {} as T;
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    if (res.status >= 500 || res.status === 502 || res.status === 503 || res.status === 504) {
+      throw new Error('Le serveur redémarre ou est temporairement indisponible. Veuillez réessayer.');
+    }
+    if (res.status === 404) {
+      throw new Error('Service API introuvable (404). Rechargez la page et réessayez.');
+    }
+    throw new Error('Réponse invalide reçue du serveur. Veuillez actualiser la page.');
+  }
+}
+
 export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const token = await getActiveBearerToken();
   if (!token) {

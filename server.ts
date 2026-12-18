@@ -1,11 +1,9 @@
+import 'dotenv/config';
 import fs from 'fs';
 import path from 'path';
-import dotenv from 'dotenv';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import apiRouter from './src/routes/api.ts';
-
-dotenv.config();
 
 async function startServer() {
   const app = express();

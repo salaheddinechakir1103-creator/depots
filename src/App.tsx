@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth, authFetch, getStaffBearerToken, logOut } from './lib/firebase.ts';
+import { auth, authFetch, getStaffBearerToken, logOut, readJsonSafe } from './lib/firebase.ts';
 import { AuthScreen } from './components/AuthScreen.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { ProductsView } from './components/ProductsView.tsx';
@@ -88,7 +88,7 @@ export default function App() {
     setAuthError('');
     try {
       const res = await authFetch('/api/auth/me');
-      const json = await res.json();
+      const json = await readJsonSafe(res);
       if (!res.ok) {
         throw new Error(json.error || 'Accès refusé');
       }
@@ -108,7 +108,7 @@ export default function App() {
     try {
       const res = await authFetch('/api/notifications');
       if (res.ok) {
-        const json = await res.json();
+        const json = await readJsonSafe(res);
         setNotifications(json.notifications || []);
       }
     } catch {

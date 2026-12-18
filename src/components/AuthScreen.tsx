@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, Mail, Eye, EyeOff, ArrowRight, KeyRound, ShieldCheck, User, UserPlus } from 'lucide-react';
 import {
+  readJsonSafe,
   sendFirebasePasswordReset,
   setStaffBearerToken,
   signInWithGoogle,
@@ -25,7 +26,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
   useEffect(() => {
     let cancelled = false;
     fetch('/api/auth/setup-status')
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? readJsonSafe(res) : null))
       .then((data) => {
         if (!cancelled && data?.needsAdminSetup) {
           setNeedsAdminSetup(true);
@@ -63,7 +64,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         throw new Error(data.error || 'Identifiants invalides.');
       }
@@ -94,7 +95,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fullName, email, password }),
       });
-      const data = await res.json();
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         throw new Error(data.error || 'Impossible de créer le compte administrateur.');
       }
@@ -118,7 +119,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
       });
-      const data = await res.json();
+      const data = await readJsonSafe(res);
+      if (!res.ok) {
+        throw new Error(data.error || 'Impossible de traiter la demande.');
+      }
       try {
         await sendFirebasePasswordReset(email);
       } catch {
